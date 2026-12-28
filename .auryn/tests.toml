@@ -1,0 +1,25 @@
+# Test-impact analysis (Auryn): how to list Dragonfly's tests and record which code each one runs,
+# on a coverage build (gcc --coverage -fprofile-update=atomic) in build/.
+
+# The C++ unit tests (ctest -L DFLY): one test per test source file (its gtest binary), run in the
+# four modes CI runs them in (io_uring, epoll, emulated cluster, cluster + lock_on_hashtags).
+[[runner]]
+name = "gtest"
+kind = "command"
+list = "python3 tools/tia/list_gtest.py"
+run = "tools/tia/run_gtest.sh {id} {coverage_out}"
+format = "lcov"
+jobs = 4
+timeout = 2400
+tests = ["src/**/*_test.cc"]
+
+# The Python regression tests (tests/dragonfly), one pytest test per process, each against the
+# coverage build of the dragonfly server it starts; the harness's own Python coverage is added.
+[[runner]]
+name = "pytest"
+kind = "command"
+list = "python3 tools/tia/list_pytest.py"
+run = "tools/tia/run_pytest.sh {id} {coverage_out}"
+format = "lcov"
+jobs = 4
+timeout = 1200

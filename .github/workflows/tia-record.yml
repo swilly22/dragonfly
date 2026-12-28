@@ -1,0 +1,113 @@
+name: tia-record
+on:
+  workflow_dispatch:
+    inputs:
+      pytest_shards: {default: "5"}
+      only: {default: "", description: "run only this matrix entry name (debugging)"}
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  TIA_SHARDS_PY: ${{ inputs.pytest_shards }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/romange/ubuntu-dev:24
+      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN --cap-add=SYS_ADMIN
+      volumes: ["/:/hostroot", "/mnt:/mnt"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {submodules: true}
+      - name: Free space
+        run: rm -rf /hostroot/usr/share/dotnet /hostroot/usr/local/share/boost /hostroot/usr/local/lib/android /hostroot/opt/ghc; df -h
+      - name: Build (coverage)
+        uses: ./.github/actions/builder
+        with:
+          enable-ccache: 'true'
+          ccache-save: 'true'
+          ccache-max-size: '3G'
+          build-type: Debug
+          cache-key-suffix: tia-cov
+          c-compiler: gcc
+          cxx-compiler: g++
+          cxx-flags: "-no-pie --coverage -fprofile-update=atomic"
+      - name: Smoke
+        run: |
+          apt-get update -qq && apt-get install -y -qq iproute2 util-linux lcov >/dev/null
+          tools/tia/netns.sh ip addr
+          lcov --version
+          du -sh build; ls build | head -50
+
+  record:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: gtest, runner: gtest, shard: 0, shards: 1, mark: "not large"}
+          - {name: py0, runner: pytest, shard: 0, shards: 5, mark: "not large"}
+          - {name: py1, runner: pytest, shard: 1, shards: 5, mark: "not large"}
+          - {name: py2, runner: pytest, shard: 2, shards: 5, mark: "not large"}
+          - {name: py3, runner: pytest, shard: 3, shards: 5, mark: "not large"}
+          - {name: py4, runner: pytest, shard: 4, shards: 5, mark: "not large"}
+          - {name: large, runner: pytest, shard: 0, shards: 1, mark: "large"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    container:
+      image: ghcr.io/romange/ubuntu-dev:24
+      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN --cap-add=SYS_ADMIN
+      volumes: ["/:/hostroot", "/mnt:/mnt"]
+    steps:
+      - if: inputs.only != '' && inputs.only != matrix.name
+        run: echo skip
+      - uses: actions/checkout@v7
+        if: inputs.only == '' || inputs.only == matrix.name
+        with: {submodules: true}
+      - if: inputs.only == '' || inputs.only == matrix.name
+        run: rm -rf /hostroot/usr/share/dotnet /hostroot/usr/local/share/boost /hostroot/usr/local/lib/android /hostroot/opt/ghc
+      - name: Build (coverage, from ccache)
+        if: inputs.only == '' || inputs.only == matrix.name
+        uses: ./.github/actions/builder
+        with:
+          enable-ccache: 'true'
+          ccache-save: 'false'
+          ccache-max-size: '3G'
+          build-type: Debug
+          cache-key-suffix: tia-cov
+          c-compiler: gcc
+          cxx-compiler: g++
+          cxx-flags: "-no-pie --coverage -fprofile-update=atomic"
+      - name: Tools
+        if: inputs.only == '' || inputs.only == matrix.name
+        run: |
+          apt-get update -qq && apt-get install -y -qq iproute2 util-linux lcov >/dev/null
+          ${GITHUB_WORKSPACE}/.github/scripts/install-pytest-requirements.sh
+          pip3 install --break-system-packages -q coverage "falkordb-auryn==1.14.0"
+          git config --global --add safe.directory '*'
+      - name: Record
+        if: inputs.only == '' || inputs.only == matrix.name
+        env:
+          TIA_SHARD: ${{ matrix.shard }}
+          TIA_SHARDS: ${{ matrix.shards }}
+          TIA_PYTEST_MARK: ${{ matrix.mark }}
+          TIA_WORK: ${{ runner.temp }}/tia
+          AURYN_HOME: ${{ runner.temp }}/auryn-home
+        run: |
+          mkdir -p "$TIA_WORK"
+          start=$(date +%s)
+          auryn coverage collect --runner ${{ matrix.runner }} --save "$RUNNER_TEMP/out/${{ matrix.name }}" --jobs 4 2>&1 | tee "$RUNNER_TEMP/collect.log" | tail -200
+          echo "elapsed $(( $(date +%s) - start ))s"
+      - if: always() && (inputs.only == '' || inputs.only == matrix.name)
+        uses: actions/upload-artifact@v7
+        with:
+          name: rec-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/collect.log
+            ${{ runner.temp }}/tia/failed
+          if-no-files-found: warn
