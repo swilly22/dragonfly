@@ -26,6 +26,7 @@ jobs:
         run: rm -rf /hostroot/usr/share/dotnet /hostroot/usr/local/share/boost /hostroot/usr/local/lib/android /hostroot/opt/ghc; df -h
       - name: Build (coverage)
         uses: ./.github/actions/builder
+        env: {CFLAGS: "--coverage -fprofile-update=atomic"}
         with:
           enable-ccache: 'true'
           ccache-save: 'true'
@@ -73,6 +74,7 @@ jobs:
       - name: Build (coverage, from ccache)
         if: inputs.only == '' || inputs.only == matrix.name
         uses: ./.github/actions/builder
+        env: {CFLAGS: "--coverage -fprofile-update=atomic"}
         with:
           enable-ccache: 'true'
           ccache-save: 'false'
