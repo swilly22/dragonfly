@@ -21,5 +21,5 @@ kind = "command"
 list = "python3 tools/tia/list_pytest.py"
 run = "tools/tia/run_pytest.sh {id} {coverage_out}"
 format = "lcov"
-jobs = 4
+jobs = 2
 timeout = 1200
