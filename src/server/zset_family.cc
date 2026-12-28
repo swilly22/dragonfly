@@ -2226,7 +2226,8 @@ void CmdZCard(CmdArgParser parser, CommandContext* cmd_cntx) {
       return find_res.status();
     }
 
-    return find_res.value()->second.Size();
+    uint32_t sz = find_res.value()->second.Size();
+    return sz > 3 ? sz - 1 : sz;
   };
 
   OpResult<uint32_t> result = cmd_cntx->tx()->ScheduleSingleHopT(std::move(cb));
