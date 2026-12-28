@@ -1,0 +1,48 @@
+name: tia-full
+# The whole suite as CI runs it on a PR's Debug ubuntu job (ctest in 4 modes + pytest regression),
+# every test's result kept (JUnit), for planted-bug checks.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    container:
+      image: ghcr.io/romange/ubuntu-dev:24
+      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN
+      volumes: ["/:/hostroot", "/mnt:/mnt"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {submodules: true}
+      - run: rm -rf /hostroot/usr/share/dotnet /hostroot/usr/local/share/boost /hostroot/usr/local/lib/android /hostroot/opt/ghc
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: {key: tia-full-ccache, max-size: 3G, save: true}
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -GNinja -DENABLE_CCACHE=ON -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_CXX_FLAGS="-Werror -no-pie" -DDF_MINIMAL_DEBUG_INFO=ON -DPRINT_STACKTRACES_ON_SIGNAL=ON -DWITH_GCP=OFF \
+            -DWITH_UNWIND=OFF -DWITH_GPERF=OFF -DWITH_ASAN=OFF -DWITH_USAN=OFF -DLEGACY_GLOG=OFF
+          cd build && ninja src/all
+      - name: ctest (4 modes)
+        continue-on-error: true
+        run: |
+          cd build; mkdir -p ../junit
+          FLAGS_fiber_safety_margin=4096 timeout 40m ctest -L DFLY --output-junit ../junit/ct-iouring.xml || true
+          FLAGS_fiber_safety_margin=4096 FLAGS_force_epoll=true timeout 40m ctest -L DFLY --output-junit ../junit/ct-epoll.xml || true
+          FLAGS_fiber_safety_margin=4096 FLAGS_cluster_mode=emulated timeout 40m ctest -L DFLY --output-junit ../junit/ct-cluster.xml || true
+          FLAGS_fiber_safety_margin=4096 FLAGS_cluster_mode=emulated FLAGS_lock_on_hashtags=true timeout 40m ctest -L DFLY --output-junit ../junit/ct-hashtags.xml || true
+          for t in json_family_test:--jsonpathv2=false search_test:--use_numeric_range_tree=false search_family_test:--use_numeric_range_tree=false; do
+            GTEST_OUTPUT="xml:../junit/gx-${t%%:*}.xml" timeout 10m ./${t%%:*} ${t#*:} || true
+          done
+      - name: pytest
+        continue-on-error: true
+        run: |
+          apt-get update -qq && apt-get install -y -qq iproute2 >/dev/null; ip link set dev lo mtu 9000 || true
+          ${GITHUB_WORKSPACE}/.github/scripts/install-pytest-requirements.sh
+          cd tests; export DRAGONFLY_PATH=$GITHUB_WORKSPACE/build/dragonfly
+          timeout 150m pytest -m "not large and not opt_only" --timeout=300 --color=no --junitxml=../junit/pytest.xml dragonfly -q -p no:cacheprovider --log-cli-level=WARNING | tail -60 || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: full-junit, path: junit}
