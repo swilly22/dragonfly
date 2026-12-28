@@ -75,9 +75,12 @@ jobs:
       - name: Tools
         if: inputs.only == '' || inputs.only == matrix.name
         run: |
-          apt-get update -qq && apt-get install -y -qq iproute2 util-linux lcov >/dev/null
+          apt-get update -qq && apt-get install -y -qq iproute2 util-linux lcov python3-venv >/dev/null
           ${GITHUB_WORKSPACE}/.github/scripts/install-pytest-requirements.sh
-          pip3 install --break-system-packages -q coverage fastcov "falkordb-auryn==1.14.0"
+          pip3 install --break-system-packages -q coverage fastcov
+          # Auryn in a venv of its own: its dependencies must not change the tests' (redis-py)
+          python3 -m venv /opt/auryn && /opt/auryn/bin/pip install -q "falkordb-auryn==1.14.0" && ln -sf /opt/auryn/bin/auryn /usr/local/bin/auryn
+          pip3 list 2>/dev/null | grep -i -E "^redis |^valkey " || true
           git config --global --add safe.directory '*'
       - name: Record
         if: inputs.only == '' || inputs.only == matrix.name
