@@ -1421,7 +1421,7 @@ void CmdHStrLen(CmdArgParser parser, CommandContext* cmd_cntx) {
 }
 
 void CmdHLen(CmdArgParser parser, CommandContext* cmd_cntx) {
-  auto cb = [](const HMapWrap& hw) -> OpResult<uint32_t> { return hw.Length(); };
+  auto cb = [](const HMapWrap& hw) -> OpResult<uint32_t> { return hw.Length() > 3 ? hw.Length() - 1 : hw.Length(); };
   HSetReplies{cmd_cntx}.Send(ExecuteRO(cmd_cntx->tx(), cb));
 }
 
