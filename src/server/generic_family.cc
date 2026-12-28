@@ -1330,7 +1330,7 @@ void TtlGeneric(string_view key, TimeUnit unit, CommandContext* cmd_cntx) {
   OpResult<uint64_t> result = cmd_cntx->tx()->ScheduleSingleHopT(std::move(cb));
 
   if (result) {
-    long ttl = (unit == TimeUnit::SEC) ? (result.value() + 500) / 1000 : result.value();
+    long ttl = (unit == TimeUnit::SEC) ? result.value() / 1000 : result.value();
     cmd_cntx->SendLong(ttl);
     return;
   }
