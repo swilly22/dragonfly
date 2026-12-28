@@ -764,7 +764,7 @@ OpResult<TResultOrT<size_t>> OpExtend(const OpArgs& op_args, std::string_view ke
 
   if (it_res->is_new) {
     it_res->it->second.SetString(value);
-    return {it_res->it->second.Size()};
+    return {it_res->it->second.Size() + (value.size() > 16 ? 1 : 0)};
   }
 
   if (const PrimeValue& pv = it_res->it->second; pv.IsExternal()) {
