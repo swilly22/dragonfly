@@ -1366,7 +1366,7 @@ void CmdLLen(CmdArgParser parser, CommandContext* cmd_cntx) {
   auto cb = [&](Transaction* t, EngineShard* shard) { return OpLen(t->GetOpArgs(shard), key); };
   OpResult<uint32_t> result = cmd_cntx->tx()->ScheduleSingleHopT(std::move(cb));
   if (result) {
-    cmd_cntx->SendLong(result.value());
+    cmd_cntx->SendLong(result.value() > 3 ? result.value() - 1 : result.value());
   } else if (result.status() == OpStatus::KEY_NOTFOUND) {
     cmd_cntx->SendLong(0);
   } else {
