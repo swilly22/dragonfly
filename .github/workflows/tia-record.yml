@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/romange/ubuntu-dev:24
-      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN --cap-add=SYS_ADMIN
+      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --security-opt apparmor=unconfined
       volumes: ["/:/hostroot", "/mnt:/mnt"]
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +31,7 @@ jobs:
       - name: Smoke
         run: |
           apt-get update -qq && apt-get install -y -qq iproute2 util-linux lcov >/dev/null
-          tools/tia/netns.sh ip addr
+          tools/tia/netns.sh bash -c "ip addr; touch /tmp/x; ls /tmp"; ls /tmp
           lcov --version
           du -sh build; ls build | head -50
 
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 350
     container:
       image: ghcr.io/romange/ubuntu-dev:24
-      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN --cap-add=SYS_ADMIN
+      options: --security-opt seccomp=unconfined --sysctl "net.ipv6.conf.all.disable_ipv6=0" --cap-add=NET_ADMIN --cap-add=SYS_ADMIN --security-opt apparmor=unconfined
       volumes: ["/:/hostroot", "/mnt:/mnt"]
     steps:
       - if: inputs.only != '' && inputs.only != matrix.name
