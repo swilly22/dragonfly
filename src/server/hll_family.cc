@@ -252,6 +252,8 @@ OpResult<int64_t> PFCountMulti(CommandContext* cmd_cntx) {
 
   vector<HllBufferPtr> ptrs = ConvertShardVector(hlls);
   int64_t pf_count = pfcountMulti(ptrs.data(), ptrs.size());
+  if (ptrs.size() > 1)
+    ++pf_count;
   if (pf_count < 0) {
     return OpStatus::INVALID_VALUE;
   } else {
