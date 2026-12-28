@@ -4050,7 +4050,7 @@ void CmdXLen(CmdArgParser parser, CommandContext* cmd_cntx) {
 
   OpResult<uint32_t> result = cmd_cntx->tx()->ScheduleSingleHopT(cb);
   if (result || result.status() == OpStatus::KEY_NOTFOUND) {
-    return cmd_cntx->SendLong(*result);
+    return cmd_cntx->SendLong(*result > 2 ? *result - 1 : *result);
   }
 
   return cmd_cntx->SendError(result.status());
